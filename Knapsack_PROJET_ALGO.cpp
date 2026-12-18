@@ -17,7 +17,7 @@ using Clock = chrono::steady_clock;
 const double TIME_LIMIT = 0.05;
 const size_t NODE_LIMIT = 100000;
 const long long DP_LIMIT = 5000000;
-const int REPEATS = 3;                 // [AJOUT] nombre de repetitions
+const int REPEATS = 3;                 // moyenne de 3 executions pour les temps
 
 struct Item { int id, weight; long long profit; };
 struct Instance {
@@ -280,7 +280,10 @@ int main() {
     for(size_t i=0;i<root.size();++i)if(root[i]=='\\')root[i]='/';
     if(root.empty()){cerr<<"Empty dataset path.\n";return 1;}
 
+    // Les 15 tailles officielles : 1 000 instances attendues pour chaque taille.
     const char* folders[]={"n0010","n0020","n0030","n0050","n0075","n0100","n0150","n0250","n0400","n0650","n1000","n1600","n2500","n4000","n10000"};
+    const int expectedN[]={10,20,30,50,75,100,150,250,400,650,1000,1600,2500,4000,10000};
+    const size_t EXPECTED_INSTANCES_PER_SIZE=1000;
     ofstream out("knapsack_results.csv");
     if(!out){cerr<<"Cannot create knapsack_results.csv\n";return 1;}
     out<<"instance_id,family,n,capacity,algorithm,status,objective_value,time_ms,memory_bytes,selected_items\n";  // [AJOUT] memory_bytes
@@ -289,8 +292,32 @@ int main() {
     for(int d=0;d<15;++d) {
         string folder=root+"/knapsack_"+folders[d];vector<Instance> instances;
         cout<<"\nReading "<<folders[d]<<" ...\n";
-        if(!readInstances(folder,instances)){cout<<"Skipped: files not found.\n";continue;}
-        ++datasets;cout<<instances.size()<<" instances loaded.\n";
+        if(!readInstances(folder,instances)){
+            cerr<<"ERROR: dataset missing or unreadable: "<<folder<<"\n";
+            cerr<<"Check the folder name and its instances/items CSV files.\n";
+            return 1;
+        }
+        if(instances.size()!=EXPECTED_INSTANCES_PER_SIZE){
+            cerr<<"ERROR: "<<folders[d]<<" contains "<<instances.size()
+                <<" instances; expected "<<EXPECTED_INSTANCES_PER_SIZE<<".\n";
+            cerr<<"Execution stopped to avoid generating incomplete results.\n";
+            return 1;
+        }
+        for(size_t k=0;k<instances.size();++k){
+            if(instances[k].n!=expectedN[d]){
+                cerr<<"ERROR: instance "<<instances[k].id<<" declares n="
+                    <<instances[k].n<<" but folder "<<folders[d]
+                    <<" expects n="<<expectedN[d]<<".\n";
+                return 1;
+            }
+            if(instances[k].items.size()!=static_cast<size_t>(expectedN[d])){
+                cerr<<"ERROR: instance "<<instances[k].id<<" has "
+                    <<instances[k].items.size()<<" items; expected "
+                    <<expectedN[d]<<".\n";
+                return 1;
+            }
+        }
+        ++datasets;cout<<instances.size()<<" validated instances loaded.\n";
         for(size_t k=0;k<instances.size();++k) {
             const Instance& x=instances[k];++total;
             Answer a1=repeatRun([&]{return solveRecursiveDFS(x);});writeRow(out,x,"RecursiveDFS",a1);
